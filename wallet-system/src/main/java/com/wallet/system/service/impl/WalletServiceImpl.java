@@ -8,6 +8,8 @@ import com.wallet.system.domain.AppUser;
 import com.wallet.system.domain.Wallet;
 import com.wallet.system.domain.enums.LedgerEntryType;
 import com.wallet.system.domain.enums.WalletStatus;
+import com.wallet.system.exception.BusinessException;
+import com.wallet.system.exception.ErrorCode;
 import com.wallet.system.repository.AppUserRepository;
 import com.wallet.system.repository.LedgerEntryRepository;
 import com.wallet.system.repository.WalletRepository;
@@ -20,9 +22,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WalletServiceImpl implements WalletService {
 
-	private WalletRepository walletRepository;
-	private AppUserRepository appUserRepository;
-	private LedgerEntryRepository ledgerEntryRepository;
+	private final WalletRepository walletRepository;
+	private final AppUserRepository appUserRepository;
+	private final LedgerEntryRepository ledgerEntryRepository;
 
 	/**
 	 * Create a wallet for an existing user. Business rule: - User must exist - One
@@ -32,9 +34,9 @@ public class WalletServiceImpl implements WalletService {
 	@Override
 	public Wallet createWallet(Long userId) {
 		AppUser user = appUserRepository.findById(userId)
-				.orElseThrow(() -> new IllegalArgumentException("User not found"));
+				.orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND, "User not found"));
 		if (walletRepository.existsByUser(user)) {
-			throw new IllegalStateException("Wallet already exists for user");
+			throw new BusinessException(ErrorCode.WALLET_ALREADY_EXISTS, "Wallet already exists for user");
 		}
 		Wallet wallet = new Wallet();
 		wallet.setUser(user);
@@ -49,7 +51,8 @@ public class WalletServiceImpl implements WalletService {
 	@Transactional
 	@Override
 	public Wallet getWallet(Long walletId) {
-		return walletRepository.findById(walletId).orElseThrow(() -> new IllegalArgumentException("Wallet not found"));
+		return walletRepository.findById(walletId)
+				.orElseThrow(() -> new BusinessException(ErrorCode.WALLET_NOT_FOUND, "Wallet not found"));
 	}
 
 	/**
@@ -58,14 +61,15 @@ public class WalletServiceImpl implements WalletService {
 	@Transactional
 	@Override
 	public Wallet validateActiveWallet(Long walletId) {
-		return walletRepository.findByIdAndStatus(walletId, WalletStatus.ACTIVE)
-				.orElseThrow(() -> new IllegalStateException("Wallet is not active or does not exist"));
+		return walletRepository.findByIdAndStatusForUpdate(walletId, WalletStatus.ACTIVE).orElseThrow(
+				() -> new BusinessException(ErrorCode.WALLET_NOT_ACTIVE, "Wallet is not active or does not exist"));
 	}
 
+	@Transactional
 	@Override
 	public BigDecimal getWalletBalance(Long walletId) {
 		Wallet wallet = validateActiveWallet(walletId);
-		return ledgerEntryRepository.calculateBalance(wallet, LedgerEntryType.CREDIT, LedgerEntryType.CREDIT);
+		return ledgerEntryRepository.calculateBalance(wallet, LedgerEntryType.CREDIT, LedgerEntryType.DEBIT);
 	}
 
 }

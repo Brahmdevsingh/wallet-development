@@ -1,0 +1,99 @@
+
+# All containers (services) are defined under this section
+services:
+
+  # ============================
+  # PostgreSQL Database Service
+  # ============================
+  postgres:
+
+    # Docker image to use (official PostgreSQL image)
+    image: postgres:15
+
+    # Explicit name for the container (easier debugging)
+    container_name: wallet-postgres
+
+    # Environment variables required by PostgreSQL on startup
+    environment:
+      # Database name to be created automatically
+      POSTGRES_DB: wallet_db
+
+      # Database user
+      POSTGRES_USER: wallet_user
+
+      # Password for the database user
+      POSTGRES_PASSWORD: wallet_pass
+
+      # Set timezone inside the PostgreSQL container
+      TZ: Asia/Kolkata
+
+    # Expose PostgreSQL port to host machine
+    # HOST_PORT:CONTAINER_PORT
+    ports:
+      - "5433:5432"
+
+    # Persist database data even if container restarts
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+    # Health check to ensure DB is ready before app starts
+    healthcheck:
+      # Command used to check database readiness
+      test: ["CMD-SHELL", "pg_isready -U wallet_user -d wallet_db"]
+
+      # Run health check every 10 seconds
+      interval: 10s
+
+      # Mark as failed if command takes more than 5 seconds
+      timeout: 5s
+
+      # Number of retries before marking container unhealthy
+      retries: 5
+
+
+  # ============================
+  # Wallet System Spring Boot App
+  # ============================
+  wallet-app:
+
+    # Explicit container name
+    container_name: wallet-system
+
+    # Build Docker image from Dockerfile
+    build:
+      # Build context (project root directory)
+      context: .
+
+      # Dockerfile name
+      dockerfile: Dockerfile
+
+    # Expose Spring Boot application port
+    ports:
+      - "8081:8081"
+
+    # Ensure DB is healthy before starting the app
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    # Environment variables passed to Spring Boot application
+    environment:
+      # JDBC URL pointing to PostgreSQL service (NOT localhost)
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/wallet_db
+
+      # Database username
+      SPRING_DATASOURCE_USERNAME: wallet_user
+
+      # Database password
+      SPRING_DATASOURCE_PASSWORD: wallet_pass
+
+      # JVM timezone (fixes PostgreSQL/Flyway timezone issues)
+      JAVA_OPTS: -Duser.timezone=Asia/Kolkata
+
+
+# ============================
+# Named volumes section
+# ============================
+volumes:
+  # Volume to persist PostgreSQL data
+  pgdata:
